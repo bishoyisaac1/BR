@@ -1,4 +1,3 @@
-
 (() => {
 'use strict';
 const root=document.getElementById('root');
@@ -109,7 +108,7 @@ function detail(i){
  shell(content);
 }
 async function newItem(kind='memory',label='ذكرى جديدة',existing=null){
- const title=$('input',{placeholder:HINTS[kind]?.[0]||'العنوان',required:true,value:existing?.title||''}),date=$('input',{type:'date',value:existing?.day||''}),place=$('input',{placeholder:'المكان (اختياري)',value:existing?.place||''}),body=$('textarea',{placeholder:HINTS[kind]?.[1]||'احكي…',value:existing?.body||''}),files=$('input',{type:'file',multiple:true,accept:'image/*,video/*,audio/*'}),status=$('p',{class:'muted'}),save=btn(existing?'احفظ التعديلات':'احفظ الذكرى ♡',null);
+ const title=$('input',{placeholder:HINTS[kind]?.[0]||'العنوان',required:true,value:existing?.title||''}),date=$('input',{type:'date',value:existing?.day||''}),place=$('input',{placeholder:'المكان (اختياري)',value:existing?.place||''}),body=$('textarea',{placeholder:HINTS[kind]?.[1]||'احكي…',value:existing?.body||''}),files=$('input',{type:'file',multiple:true,accept:'image/*,video/*,audio/*'}),status=$('p',{class:'muted'}),save=$('button',{type:'submit',text:existing?.id?'احفظ التعديلات':'احفظ ♡'});
  const form=$('form',{class:'panel',onsubmit:async e=>{e.preventDefault();save.disabled=true;status.textContent='بنحفظ الذكرى…';let uploaded=[];try{const paths=existing?filesOf(existing):[];for(const f of files.files){const blob=await optimize(f);const ext=f.type.startsWith('image/')?'jpg':(f.name.split('.').pop()||'bin');const path=crypto.randomUUID()+'.'+ext;const {error}=await db.storage.from('media').upload(path,blob,{contentType:f.type||undefined,upsert:false});if(error)throw error;uploaded.push(path);paths.push(path);}
  const payload={kind,title:title.value.trim(),body:body.value,day:date.value||null,place:place.value,paths};if(existing?.id){const {error}=await db.from('items').update(payload).eq('id',existing.id);if(error)throw error;}else{const {error}=await db.from('items').insert(payload);if(error)throw error;}await load();toast('اتحفظت ♡');last();
  }catch(err){if(uploaded.length)await db.storage.from('media').remove(uploaded);status.textContent='الحفظ ماكملش: '+err.message;save.disabled=false;}}});
