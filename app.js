@@ -2,8 +2,6 @@
 (() => {
 'use strict';
 const root=document.getElementById('root');
-// config.js defines top-level const values (not window properties).
-// Read those bindings directly; expose Supabase only through its CDN global.
 if(!window.supabase || typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined' || !SUPABASE_URL || !SUPABASE_KEY){
  root.innerHTML='<div class="loginwrap"><div class="loginbox"><h1>إعدادات الاتصال ناقصة</h1><p>راجع config.js وتأكد من بيانات Supabase.</p></div></div>';return;
 }
