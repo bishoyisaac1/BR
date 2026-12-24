@@ -1,7 +1,7 @@
-
 (() => {
 'use strict';
 const root=document.getElementById('root');
+
 if(!window.supabase || typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined' || !SUPABASE_URL || !SUPABASE_KEY){
  root.innerHTML='<div class="loginwrap"><div class="loginbox"><h1>إعدادات الاتصال ناقصة</h1><p>راجع config.js وتأكد من بيانات Supabase.</p></div></div>';return;
 }
@@ -67,7 +67,6 @@ function pickRing(){last=()=>pickRing();const every=photoList();let sel=(ringIte
  shell($('div',{},$('h1',{text:'صور الدوّارة'}),count,$('div',{class:'actions'},save,btn('امسح الاختيار',()=>{sel=[];draw()},'subtle'),btn('رجوع',()=>go('more'),'subtle')),every.length?$('div',{class:'picks'},...cells):empty('مفيش صور لسه','ضيفوا ذكرى بصور.')));draw()}
 function season(){const d=day().slice(5),b=(all('bday').sort((a,b)=>b.id-a.id)[0]?.day||HER_BDAY).slice(5);
  if(d===b)return['bday','كل سنة وإنتي طيبة يا بنوتي 🤎',['🎂','🎈','🤎']];
- if(d==='08-16')return['bday','كل سنة وإنت طيب يا بيشو 🤎',['🎂','🎈','🤎']];
  if(d==='12-04')return['love','النهارده يومنا 🤎 11:11',['♥','💍','🤎']];
  if(d==='09-25')return['love','25 سبتمبر 🤎',['♥','✨','🤎']];
  if(d==='02-14')return['love','Happy Valentine’s 🤎',['♥','🌹','💌']];
