@@ -1,3 +1,4 @@
+
 (() => {
 'use strict';
 const root=document.getElementById('root');
@@ -45,26 +46,68 @@ function mediaNode(path,controls=true){const src=signed.get(path);if(!src)return
 function firstPhoto(i){return filesOf(i).find(isImage)}
 function memoryCard(i){const img=firstPhoto(i),n=$('article',{class:'memory',onclick:()=>detail(i)});if(img&&signed.has(img))n.append($('img',{src:signed.get(img),loading:'lazy',alt:i.title||'ذكرى'}));const c=filesOf(i).filter(isImage).length;if(c>1)n.append($('span',{class:'count',text:'📷 '+c}));n.append($('div',{class:'meta'},$('h3',{text:i.title||'ذكرى'}),$('p',{text:[fmt(i.day),i.place].filter(Boolean).join(' • ')})));return n}
 function stat(n,label){return $('div',{class:'stat'},$('strong',{text:String(n)}),$('span',{text:label}))}
+const since=d=>Math.max(0,Math.round((new Date(day())-new Date(d))/86400000));
+const nextYearly=d=>{const t=day(),x=t.slice(0,4)+d.slice(4);return x>=t?x:(+t.slice(0,4)+1)+d.slice(4)};
+const HER_BDAY='2027-04-15';
+const photoList=()=>memories().flatMap(m=>filesOf(m).filter(p=>isImage(p)&&signed.has(p)).map(p=>({p,m})));
+const ringItem=()=>all('ring').sort((a,b)=>b.id-a.id)[0];
+function ring(){const every=photoList(),chosen=(ringItem()?filesOf(ringItem()):[]).map(p=>every.find(x=>x.p===p)).filter(Boolean);
+ const list=chosen.length?chosen:memories().map(m=>every.find(x=>x.m===m)).filter(Boolean).slice(-8);if(!list.length)return null;
+ const n=list.length,r=n<3?0:Math.round(75/Math.tan(Math.PI/n))+20;
+ const wheel=$('div',{class:'ring'},...list.slice(0,n<3?1:n).map((x,k)=>$('img',{src:signed.get(x.p),alt:x.m.title||'',style:`transform:rotateY(${k*360/n}deg) translateZ(${r}px)`,onclick:()=>{if(!dragged)detail(x.m)}})));
+ const stage=$('div',{class:'stage'},wheel);wheel.dataset.r=r;if(n>2)spin(stage,wheel);return stage}
+let dragged=false;
+function spin(stage,wheel){let a=0,v=0,x=null,start=0,seen=false;const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+ stage.addEventListener('pointerdown',e=>{x=start=e.clientX;v=0;dragged=false});
+ stage.addEventListener('pointermove',e=>{if(x===null)return;v=(e.clientX-x)*.5;a+=v;x=e.clientX;if(Math.abs(x-start)>8)dragged=true});
+ for(const t of ['pointerup','pointercancel','pointerleave'])stage.addEventListener(t,()=>x=null);
+ const tick=()=>{if(stage.isConnected)seen=true;else if(seen)return;if(x===null){v*=.93;a+=v+(calm?0:.25)}wheel.style.transform=`translateZ(-${parseFloat(wheel.dataset.r)}px) rotateY(${a}deg)`;requestAnimationFrame(tick)};requestAnimationFrame(tick)}
+function pickRing(){last=()=>pickRing();const every=photoList();let sel=(ringItem()?filesOf(ringItem()):[]).filter(p=>every.some(x=>x.p===p));
+ const count=$('p',{class:'muted'}),cells=every.map(x=>$('button',{type:'button',class:'pick',onclick:()=>{if(sel.includes(x.p))sel=sel.filter(p=>p!==x.p);else if(sel.length<10)sel.push(x.p);else return toast('آخرك 10 صور');draw()}},$('img',{src:signed.get(x.p),alt:'',loading:'lazy'}),$('b',{})));
+ const draw=()=>{count.textContent=sel.length?'اخترت '+sel.length+' من 10':'من غير اختيار: بيعرض أغلفة آخر الذكريات';cells.forEach((c,k)=>{const i=sel.indexOf(every[k].p);c.classList.toggle('on',i>=0);c.querySelector('b').textContent=i>=0?i+1:''})};
+ const save=btn('احفظ',async()=>{save.disabled=true;try{const old=ringItem();if(old){const {error}=await db.from('items').update({paths:sel}).eq('id',old.id);if(error)throw error}else await insertItem({kind:'ring',title:'ring',paths:sel});await load();go('home')}catch(e){save.disabled=false;toast(e.message)}});
+ shell($('div',{},$('h1',{text:'صور الدوّارة'}),count,$('div',{class:'actions'},save,btn('امسح الاختيار',()=>{sel=[];draw()},'subtle'),btn('رجوع',()=>go('more'),'subtle')),every.length?$('div',{class:'picks'},...cells):empty('مفيش صور لسه','ضيفوا ذكرى بصور.')));draw()}
+function season(){const d=day().slice(5),b=(all('bday').sort((a,b)=>b.id-a.id)[0]?.day||HER_BDAY).slice(5);
+ if(d===b)return['bday','كل سنة وإنتي طيبة يا بنوتي 🤎',['🎂','🎈','🤎']];
+ if(d==='08-16')return['bday','كل سنة وإنت طيب يا بيشو 🤎',['🎂','🎈','🤎']];
+ if(d==='12-04')return['love','النهارده يومنا 🤎 11:11',['♥','💍','🤎']];
+ if(d==='09-25')return['love','25 سبتمبر 🤎',['♥','✨','🤎']];
+ if(d==='02-14')return['love','Happy Valentine’s 🤎',['♥','🌹','💌']];
+ if(d>='12-20'||d<='01-07')return['xmas','كريسماس سعيد علينا 🎄',['❄','🎄','✨']];
+ return['','عالمنا الصغير… مليان حكايات لسه بتتكتب.',['♥','♡','🤎']]}
+function applySeason(){const [name,line,icons]=localStorage.getItem('themeOff')?['','عالمنا الصغير… مليان حكايات لسه بتتكتب.',['♥','♡','🤎']]:season();document.body.dataset.season=name;[...hearts.children].forEach((h,k)=>h.textContent=icons[k%3]);return line}
+const bdayToday=()=>(all('bday').sort((a,b)=>b.id-a.id)[0]?.day||HER_BDAY).slice(5)===day().slice(5);
+const bdayMsg=()=>all('bdaymsg').sort((a,b)=>b.id-a.id)[0];
+function autoParty(){const k='party-'+day();if(bdayToday()&&!localStorage.getItem(k)&&!document.querySelector('.party')&&document.querySelector('.sidebar')){localStorage.setItem(k,'1');showParty()}}
+setInterval(autoParty,15000);
+function showParty(){const msg=bdayMsg(),box=$('div',{class:'party'});let left=3;
+ const reveal=$('div',{class:'reveal',hidden:''},$('p',{text:msg?.body||'كل سنة وإنتي منورة دنيتي 🤎'}),$('div',{class:'shots'},...photoList().slice(-3).map(x=>$('img',{src:signed.get(x.p),alt:''}))),btn('ادخلي عالمنا 🤎',()=>box.remove()));
+ const hint=$('small',{text:'اتمني أمنية… ودوسي على الشمع تطفيه'});
+ const candle=()=>$('button',{type:'button',class:'candle','aria-label':'طفي الشمعة',onclick:e=>{const c=e.currentTarget;if(c.classList.contains('out'))return;c.classList.add('out');if(--left===0){reveal.hidden=false;hint.hidden=true;box.classList.add('lit')}}});
+ const confetti=Array.from({length:70},(_,n)=>$('i',{style:`left:${(n*29)%100}%;background:${['#eeddc6','#a8775a','#cfaee6','#ffd9a0','#e58aa8'][n%5]};animation-delay:-${(n%23)*.3}s;animation-duration:${3+n%5}s`}));
+ box.append(...confetti,btn('✕',()=>box.remove(),'x subtle'),$('h1',{text:'كل سنة وإنتي طيبة يا بنوتي 🎂'}),$('div',{class:'cake'},$('div',{class:'candles'},candle(),candle(),candle()),$('div',{class:'layer'}),$('div',{class:'layer big'})),hint,reveal);document.body.append(box)}
 function home(){
  const ms=memories(),days=Math.max(0,Math.floor((Date.now()-new Date(START_DATE+'T00:00:00+02:00'))/86400000));
- const hero=$('section',{class:'hero'},$('h1',{text:'Our World ♡'}),$('p',{text:'عالمنا الصغير… مليان حكايات لسه بتتكتب.'}));
+ const hero=$('section',{class:'hero'},$('h1',{text:'Our World ♡'}),$('p',{text:applySeason()}));
  const cover=ms.slice().reverse().find(i=>firstPhoto(i));if(cover&&signed.get(firstPhoto(cover)))hero.style.backgroundImage=`linear-gradient(90deg,#17121feF,#17121f88 70%,#17121f44),url("${signed.get(firstPhoto(cover))}")`;
- const stats=$('div',{class:'statrow'},stat(days,'يوم في حكايتنا'),stat(ms.length,'ذكرى محفوظة'),stat(all('chat').length,'رسالة بينا'));
+ const stats=$('div',{class:'statrow'},stat(days,'يوم من 4 ديسمبر'),stat(since('2026-09-25'),'يوم من 25 سبتمبر'),stat(ms.length,'ذكرى محفوظة'),stat(all('chat').length,'رسالة بينا'));
  const recent=ms.slice(-3).reverse();
  const next=nextMeet();
+ const bd=all('bday').sort((a,b)=>b.id-a.id)[0];
+ const party=$('article',{class:'panel meet'},$('span',{class:'pill',text:'عيد ميلاد بنوتي 🤎'}),$('h2',{text:until(nextYearly(bd?.day||HER_BDAY))}));
  const meet=$('article',{class:'panel meet'},$('span',{class:'pill',text:'المقابلة الجاية'}),
   $('h2',{text:next?next.title:'لسه محددناش'}),
-  $('p',{text:next?[next.day?fmt(next.day):'الميعاد لسه محددتش',next.place||'المكان لسه محددتش',next.day?until(next.day):''].filter(Boolean).join(' • '):'حددوا ميعاد ومكان، أو سيبوهم مفتوحين.'}),
-  $('div',{class:'actions'},next?btn('عدّل',()=>newItem('meetup','المقابلة',next)):btn('ضيف مقابلة',()=>newItem('meetup','مقابلة جديدة')),next&&next.day?btn('ضيف تنبيه في التقويم',()=>ics(next),'subtle'):null));
- const ph=ms.flatMap(filesOf).filter(p=>isImage(p)&&signed.has(p)).slice(-8);
- const stage=ph.length>2?$('div',{class:'stage'},$('div',{class:'ring'},...ph.map((p,n)=>$('img',{src:signed.get(p),alt:'',style:`transform:rotateY(${n*360/ph.length}deg) translateZ(170px)`})))):null;
- shell($('div',{},hero,stage,meet,stats,sectionHead('آخر الذكريات',''),recent.length?$('div',{class:'grid'},...recent.map(memoryCard)):empty('لسه أول صفحة','ضيفوا أول ذكرى.',btn('ضيف ذكرى',()=>newItem('memory')))));
+  $('p',{text:next?[next.day?fmt(next.day):'الميعاد لسه محددتش',next.place||'المكان لسه محددتش',next.day?until(next.day):''].filter(Boolean).join(' • '):'ضيفوها من المزيد.'}));
+ const stage=ring();
+ setTimeout(autoParty,400);
+ const secret=location.hash==='#surprise'?$('article',{class:'panel meet'},$('h3',{text:'تجهيز المفاجأة 🤫'}),$('div',{class:'actions'},btn('اكتب رسالة الحفلة',()=>newItem('bdaymsg','رسالة عيد الميلاد',bdayMsg()||{title:'رسالة عيد الميلاد'})),btn('جرّب الحفلة',showParty,'subtle'))):null;
+ shell($('div',{},secret,hero,stage,stats,party,meet,sectionHead('آخر الذكريات',''),recent.length?$('div',{class:'strip'},...ms.slice(-8).reverse().map(memoryCard)):empty('لسه أول صفحة','ضيفوا أول ذكرى.',btn('ضيف ذكرى',()=>newItem('memory')))));
 }
 const player=new Audio();
 const mute=btn('🔊',()=>{player.paused?player.play().catch(()=>toast('الأغنية مش راضية تشتغل')):player.pause()},'mute');mute.hidden=true;document.body.append(mute);
 player.onplay=()=>mute.textContent='🔊';player.onpause=()=>mute.textContent='🔇';
 const hearts=$('div',{class:'hearts','aria-hidden':'true'},...Array.from({length:16},(_,n)=>$('span',{text:['♥','♡','💜'][n%3],style:`left:${(n*37)%100}%;font-size:${12+(n*7)%22}px;animation-duration:${9+n%7}s;animation-delay:-${(n*13)%15}s`})));document.body.append(hearts);
-const tracks=()=>all('theme').filter(t=>signed.get(filesOf(t)[0])).sort((a,b)=>a.id-b.id);
+const tracks=()=>all('theme').filter(t=>signed.get(filesOf(t)[0])).sort((a,b)=>b.id-a.id);
 let current=null;
 const load1=t=>{current=t.id;player.src=signed.get(filesOf(t)[0])};
 const playTrack=t=>{load1(t);mute.hidden=false;player.play().catch(()=>toast('الأغنية مش راضية تشتغل'))};
@@ -141,7 +184,12 @@ const HINTS={meetup:['اسم المقابلة','هنعمل إيه؟'],kitchen:['
 const tiles=list=>$('div',{class:'grid'},...list.map(([t,k])=>$('article',{class:'card',onclick:()=>listKind(k,t)},$('h3',{text:t}),$('p',{text:items.filter(x=>k.includes(x.kind)).length+' محفوظين'}))));
 function little(){shell($('div',{},$('h1',{text:'تفاصيلنا'}),tiles(rooms.little)))}
 function house(){shell($('div',{},$('h1',{text:'بيتنا'}),tiles(rooms.house)))}
-function more(){shell($('div',{},$('h1',{text:'المزيد'}),$('div',{class:'grid'},...[['أغانينا 🎵','music'],['مكاننا الآمن','safe'],['مستقبلنا','future'],['نلعب سوا','play']].map(([t,k])=>$('article',{class:'card',onclick:()=>go(k)},$('h3',{text:t})))),btn('خروج',logout,'danger')))}
+function more(){const m=nextMeet(),bd=all('bday').sort((a,b)=>b.id-a.id)[0];
+ const row=(t,sub,...b)=>$('article',{class:'panel'},$('h3',{text:t}),$('p',{class:'muted',text:sub}),$('div',{class:'actions'},...b));
+ const dates=$('div',{},sectionHead('التواريخ',''),
+  row('المقابلة الجاية',m?m.title+' • '+(m.day?fmt(m.day):'الميعاد لسه محددتش'):'لسه محددناش',m?btn('عدّل',()=>newItem('meetup','المقابلة',m)):null,btn('＋ مقابلة جديدة',()=>newItem('meetup','مقابلة جديدة')),m?.day?btn('تنبيه في التقويم',()=>ics(m),'subtle'):null),
+  row('عيد ميلاد بنوتي',fmt(bd?.day||HER_BDAY),btn('عدّل التاريخ',()=>newItem('bday','عيد ميلاد بنوتي',bd||{title:'عيد ميلاد بنوتي',day:HER_BDAY}),'subtle')));
+ shell($('div',{},$('h1',{text:'المزيد'}),$('div',{class:'grid'},...[['أغانينا 🎵','music'],['مكاننا الآمن','safe'],['مستقبلنا','future'],['نلعب سوا','play']].map(([t,k])=>$('article',{class:'card',onclick:()=>go(k)},$('h3',{text:t})))),dates,sectionHead('شكل الرئيسية',''),btn('اختار صور الدوّارة',pickRing),btn(localStorage.getItem('themeOff')?'ثيم المناسبات: مقفول':'ثيم المناسبات: شغال',()=>{localStorage.getItem('themeOff')?localStorage.removeItem('themeOff'):localStorage.setItem('themeOff','1');applySeason();more()},'subtle'),btn('خروج',logout,'danger')))}
 function listKind(k,title){last=()=>listKind(k,title);const arr=items.filter(x=>k.includes(x.kind));
  shell($('div',{},$('h1',{text:title}),btn('＋ إضافة',()=>newItem(k[0],title)),arr.length?$('div',{class:'grid list'},...arr.map(i=>{const c=memoryCard(i);if(i.body)c.querySelector('.meta').append($('p',{class:'snip',text:i.body}));return c})):empty('المكان لسه فاضي','اكتبوا أول تفصيلة.')))}
 function safe(){const name=me();const log=$('div',{class:'chatlog'},...all('chat').sort((a,b)=>a.id-b.id).slice(-100).map(x=>$('div',{class:'bubble '+(x.author===name?'mine':'')},$('small',{text:!x.author||x.author.includes('@')?'من عالمنا':x.author}),x.body)));
