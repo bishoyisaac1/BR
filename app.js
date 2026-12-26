@@ -109,7 +109,11 @@ const player=new Audio();
 const mute=btn('🔊',()=>{player.paused?player.play().catch(()=>toast('الأغنية مش راضية تشتغل')):player.pause()},'mute');mute.hidden=true;document.body.append(mute);
 player.onplay=()=>mute.textContent='🔊';player.onpause=()=>mute.textContent='🔇';
 const hearts=$('div',{class:'hearts','aria-hidden':'true'},...Array.from({length:16},(_,n)=>$('span',{text:['♥','♡','💜'][n%3],style:`left:${(n*37)%100}%;font-size:${12+(n*7)%22}px;animation-duration:${9+n%7}s;animation-delay:-${(n*13)%15}s`})));document.body.append(hearts);
-const tracks=()=>all('theme').filter(t=>signed.get(filesOf(t)[0])).sort((a,b)=>b.id-a.id);
+const orderItem=()=>all('setting').filter(x=>x.title==='playlist').sort((a,b)=>b.id-a.id)[0];
+const tracks=()=>{let o=[];try{o=JSON.parse(orderItem()?.body||'[]')}catch{}return all('theme').filter(t=>signed.get(filesOf(t)[0])).sort((a,b)=>o.indexOf(a.id)-o.indexOf(b.id)||b.id-a.id)};
+let ordering=false;
+async function moveSong(from,to){const ids=tracks().map(t=>t.id);if(ordering||to<0||to>=ids.length)return;ordering=true;ids.splice(to,0,...ids.splice(from,1));
+ try{const old=orderItem(),body=JSON.stringify(ids);if(old){const {error}=await db.from('items').update({body}).eq('id',old.id);if(error)throw error}else await insertItem({kind:'setting',title:'playlist',body});await load();music()}catch(e){toast(e.message)}finally{ordering=false}}
 let current=null;
 const load1=t=>{current=t.id;player.src=signed.get(filesOf(t)[0])};
 const playTrack=t=>{load1(t);mute.hidden=false;player.play().catch(()=>toast('الأغنية مش راضية تشتغل'))};
@@ -123,7 +127,7 @@ async function removeSong(t){if(!confirm('تمسح الأغنية؟'))return;con
 function music(){last=()=>music();const l=tracks(),links=all('song');
  const pick=$('input',{type:'file',accept:'audio/*',multiple:'',hidden:'',onchange:e=>addSongs([...e.target.files])});
  shell($('div',{},$('h1',{text:'أغانينا'}),btn('＋ ضيف أغنية',()=>pick.click()),pick,
-  l.length?$('div',{},...l.map(t=>$('article',{class:'panel track'+(t.id===current?' on':'')},$('div',{},$('b',{text:t.title}),$('small',{text:t.body?' • ضافها '+t.body:''})),$('div',{class:'actions'},btn('▶ شغّل',()=>{playTrack(t);music()}),btn('حذف',()=>removeSong(t),'danger'))))):empty('البلاي ليست فاضية','كل واحد يضيف أغنية.'),
+  l.length?$('div',{},...l.map((t,n)=>$('article',{class:'panel track'+(t.id===current?' on':'')},$('div',{},$('b',{text:(n+1)+'. '+t.title}),$('small',{text:t.body?' • ضافها '+t.body:''})),$('div',{class:'actions'},btn('▶ شغّل',()=>{playTrack(t);music()}),n?btn('↑',()=>moveSong(n,n-1),'subtle'):null,n<l.length-1?btn('↓',()=>moveSong(n,n+1),'subtle'):null,n?btn('خليها الأولى',()=>moveSong(n,0),'subtle'):null,btn('حذف',()=>removeSong(t),'danger'))))):empty('البلاي ليست فاضية','كل واحد يضيف أغنية.'),
   links.length?sectionHead('أغاني باللينك',''):null,links.length?$('div',{class:'grid list'},...links.map(memoryCard)):null))}
 const nextMeet=()=>{const m=all('meetup');return m.filter(x=>x.day&&x.day>=day()).sort((a,b)=>a.day.localeCompare(b.day))[0]||m.find(x=>!x.day)};
 const until=d=>{const n=Math.round((new Date(d)-new Date(day()))/86400000);return n===0?'النهارده ♡':n===1?'بكرة ♡':'فاضل '+n+' يوم'};
@@ -138,12 +142,27 @@ function story(){
  search.addEventListener('input',draw);draw();
  shell($('div',{},$('h1',{text:'حكايتنا'}),$('div',{class:'toolbar'},btn('بالتاريخ',()=>{view='time';story()},view==='time'?'':'subtle'),btn('صور',()=>{view='photo';story()},view==='photo'?'':'subtle'),btn('كتاب',()=>book(0),'subtle'),btn('＋ ذكرى',()=>newItem('memory'))),search,list));
 }
-function book(index){
- const list=memories();if(!list.length){shell($('div',{},$('h1',{text:'كتاب حكايتنا'}),empty('الكتاب لسه فاضي','ضيف أول ذكرى عشان نبدأ أول صفحة.',btn('اكتب أول صفحة',()=>newItem('memory','أول صفحة')))));return;}
- let n=Math.max(0,Math.min(index,list.length-1));const content=$('div',{}),wrap=$('div',{class:'detail'});
- const draw=()=>{const i=list[n],page=$('article',{class:'bookpage'},$('small',{text:`صفحة ${n+1} من ${list.length} • ${fmt(i.day)}`}),$('h2',{text:i.title}),$('p',{text:i.body||'كل ذكرى ليها حكاية…'}));const im=firstPhoto(i);if(im&&signed.has(im))page.append($('img',{src:signed.get(im),class:'media',alt:i.title}));wrap.replaceChildren(page,$('div',{class:'actions'},btn('← الصفحة السابقة',()=>{if(n>0){n--;draw()}},'subtle'),btn('افتح الذكرى',()=>detail(i)),btn('الصفحة التالية →',()=>{if(n<list.length-1){n++;draw()}},'subtle')));};
- draw();content.append($('h1',{text:'Our Storybook'}),$('p',{class:'muted',text:'صفحة ورا صفحة… وكل صفحة فيها حتة مننا.'}),wrap);shell(content);
-}
+let bkAll=true,bkScope='all';
+function bookPhotos(){const out=[];for(const m of [...memories()].sort((a,b)=>String(a.day).localeCompare(String(b.day)))){
+ const [t,v]=[bkScope[0],bkScope.slice(2)],d=String(m.day||'');
+ if(bkScope!=='all'&&!(t==='y'||t==='m'||t==='d'?d.startsWith(v):String(m.id)===v))continue;
+ const ph=filesOf(m).filter(p=>isImage(p)&&signed.has(p));for(const p of bkAll?ph:ph.slice(0,1))out.push({p,m})}return out}
+function book(start){const photos=bookPhotos(),total=photos.length+2;let n=Math.max(0,Math.min(start,total-1)),busy=false,x0=null,swiped=false;last=()=>book(n);
+ const days=[...new Set(memories().map(m=>m.day).filter(Boolean))].sort().reverse();
+ const month=v=>new Date(v+'-01T12:00').toLocaleDateString('ar-EG',{month:'long',year:'numeric'});
+ const opt=(v,t)=>$('option',{value:v,text:t}),group=(label,o)=>$('optgroup',{label},...o);
+ const sel=$('select',{},opt('all','كل الذكريات'),group('سنة',[...new Set(days.map(d=>d.slice(0,4)))].map(v=>opt('y:'+v,v))),group('شهر',[...new Set(days.map(d=>d.slice(0,7)))].map(v=>opt('m:'+v,month(v)))),group('يوم',days.map(v=>opt('d:'+v,fmt(v)))),group('ذكرى',memories().map(m=>opt('i:'+m.id,m.title))));
+ sel.value=bkScope;sel.addEventListener('change',()=>{bkScope=sel.value;book(0)});
+ const mode=(t,v)=>btn(t,()=>{bkAll=v;book(0)},bkAll===v?'':'subtle');
+ const page=k=>{if(k===0)return $('div',{class:'leaf cover'},photos[0]?$('img',{src:signed.get(photos[0].p),alt:''}):null,$('div',{class:'title'},$('h2',{text:'ألبومنا'}),$('small',{text:sel.selectedOptions[0]?.textContent||''})));
+  if(k===total-1)return $('div',{class:'leaf cover end'},$('div',{class:'title'},$('h2',{text:'ولسه الحكاية مكملة'}),$('small',{text:'Our World 🤎'})));
+  const {p,m}=photos[k-1];return $('div',{class:'leaf'},$('div',{class:'mount'},$('img',{src:signed.get(p),alt:m.title||'',onclick:()=>{if(!swiped)detail(m)}})),$('div',{class:'cap'},$('b',{text:m.title||''}),$('small',{text:m.day?fmt(m.day):''})),$('span',{class:'num',text:String(k)}))};
+ const box=$('div',{class:'book'}),count=$('small',{class:'muted'}),draw=()=>{box.replaceChildren(page(n));count.textContent=n&&n<total-1?n+' من '+photos.length:''};
+ const turn=step=>{const to=n+step;if(busy||to<0||to>=total)return;const under=page(step>0?to:n),top=page(step>0?n:to);top.classList.add('turning');box.replaceChildren(under,top);n=to;
+  if(!top.animate)return draw();busy=true;const f=[{transform:'rotateY(0deg)',filter:'brightness(1)'},{transform:'rotateY(100deg)',filter:'brightness(.6)'}];
+  top.animate(step>0?f:f.reverse(),{duration:600,easing:'ease-in-out',fill:'forwards'}).onfinish=()=>{busy=false;draw()}};
+ box.addEventListener('pointerdown',e=>{x0=e.clientX;swiped=false});box.addEventListener('pointerup',e=>{if(x0===null)return;const d=e.clientX-x0;x0=null;if(Math.abs(d)>40){swiped=true;turn(d>0?1:-1)}});
+ draw();shell($('div',{class:'album-page'},$('div',{class:'actions'},mode('كل الصور',true),mode('الأغلفة بس',false)),sel,photos.length?box:empty('مفيش صور في الاختيار ده','اختاروا حاجة تانية.'),count,$('div',{class:'actions'},btn('السابقة',()=>turn(-1),'subtle'),btn('التالية',()=>turn(1)),btn('رجوع',()=>go('story'),'subtle'))))}
 function detail(i){
  const body=$('p',{class:'story',text:i.body||'لسه بنضيف تفاصيل الذكرى دي.'}),gallery=$('div',{class:'media-grid'});
  filesOf(i).filter(p=>!isImage(p)).forEach(p=>{const n=mediaNode(p);if(n)gallery.append(n)});
